@@ -127,6 +127,25 @@ func Caller(c *gin.Context) string {
 	return "anonymous"
 }
 
+// serviceCallerPermissions are the routes another IAG service may call with a
+// client_credentials token. Authentication issues those tokens with a single
+// permission, service.invoke, never ai.*: without this the strict check
+// refused every service caller (CRM copilot, platform-ops diagnosis) with 403
+// in production. The token is already bound to this service by its audience,
+// and usage is attributed to the caller's client_id. Managing agents and
+// prompts, and reading usage, stay user permissions.
+var serviceCallerPermissions = map[string]bool{
+	"ai.use_inference": true,
+	"ai.run_agents":    true,
+}
+
+const permServiceInvoke = "service.invoke"
+
+func servicePrincipalMay(claims *authclient.Claims, code string) bool {
+	return claims != nil && claims.IsService() && claims.ClientID != "" &&
+		claims.HasPermission(permServiceInvoke) && serviceCallerPermissions[code]
+}
+
 func RequirePermission(code string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		claims, ok := PlatformClaims(c)
@@ -140,6 +159,10 @@ func RequirePermission(code string) gin.HandlerFunc {
 			return
 		}
 		if claims.IsSuperuser || claims.IsStaff || claims.HasPermission(code) {
+			c.Next()
+			return
+		}
+		if servicePrincipalMay(claims, code) {
 			c.Next()
 			return
 		}
