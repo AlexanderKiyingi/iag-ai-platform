@@ -105,6 +105,10 @@ func NewRouter(deps RouterDeps) *gin.Engine {
 
 		// Usage / cost attribution.
 		v1.GET("/usage", middleware.RequirePermission("ai.view_usage"), a.Usage)
+
+		// Read-only report of this service's settings for IAG Admin; same guard
+		// as the other admin-only read (usage), there being no admin group here.
+		v1.GET("/admin/settings", middleware.RequirePermission("ai.view_usage"), gin.WrapF(SettingsRegistry(a.Cfg).Handler()))
 	}
 	return r
 }
